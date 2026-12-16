@@ -17,12 +17,12 @@ The repository is organised into folders for simulation, model fitting, model ev
 | `2. Fitting` | `Fit` | `fitHelper` | Fit the corrected model to the simulated datasets |
 | `3. Evaluation` | `Model evaluation` | `evaHelper1`, `evaHelper2`, `evaHelper3` | Generate evaluation datasets using the fitting results |
 | `Figure1` | `Figure1` | `K.csv`, `0.25K.csv` | Compare the grade 2 HFS probability time course between the two scenarios (K v 25% K) for the original model |
-| `Figure2` | `figure2` | `K.csv`, `0.25K.csv` | Compare the grade 2 HFS probability time course between the two scenarios (K v 25% K) for the corrected model |
-| `Figure3` | `figure3` | `parameter_RSE_sample.csv` | Evaluate the relative standard error (RSE%) distribution at different sample size |
-| `Figure4` | `figure4` | `parameter_RSE_duration.csv | Evaluate the relative standard error (RSE%) distribution at different observation duration |
-| `Figure5` | `figure5` | `data_400.csv`, `output_all.csv` | Generate visual predictive check (VPC) to qualify the corrected model |
-| `Figure6` | `figure6` | `data_400.csv`, `output_all.csv` | Generate transition rate to evaluate the model's ability to predict grade transitions |
-| `Figure7` | `figure7` | `Normal.csv`, `IM1.5.csv`, `IM1.csv`, `Poor.csv` | Explore the model application on _DPYD_ variant-guided dose reduction |
+| `Figure2` | `Figure2` | `parameter_RSE_sample.csv` | Evaluate the relative standard error (RSE%) distribution at different sample size |
+| `Figure3` | `Figure3` | `parameter_RSE_duration.csv | Evaluate the relative standard error (RSE%) distribution at different observation duration |
+| `Figure4` | `Figure4` | `data_400.csv`, `output_all.csv` | Generate visual predictive check (VPC) to qualify the corrected model |
+| `Figure5` | `Figure5` | `data_400.csv`, `output_all.csv` | Generate transition rate to evaluate the model's ability to predict grade transitions |
+| `Figure6` | `Figure6` | `Normal.csv`, `IM1.5.csv`, `IM1.csv`, `Poor.csv` | Explore the model application on _DPYD_ variant-guided dose reduction |
+| `Figure7` | `Figure7` | `7on7off_1500.csv`, `14on7off_1000.csv` | Explore the potential risk minimisation strategy |
 | `FigureS2` | `FigureS2` | `FigureS2_helper` | Conduct local sensitivity analysis |
 | `FigureS3` | `FigureS3` | `parameter_eta_size.csv` | Evaluate the inter-individual variability (IIV) for K and logit at different sample size |
 | `FigureS4` | `FigureS4` | `parameter_eta_duration.csv` | Evaluate the inter-individual variability (IIV) for K and logit at different observation duration |
@@ -101,12 +101,12 @@ The figure folders contain the plotting scripts and their required supporting fi
 | Figure | Data source or additional analysis |
 | --- | --- |
 | Figure 1 | Simulation outputs from Hénin’s model at K and 0.25K |
-| Figure 2 | Simulation outputs from the corrected model at K and 0.25K |
-| Figure 3 | RSE% distribution at different sample sizes (400, 100, 20) from fitting results |
-| Figure 4 | RSE% distribution at different observation durations (36,3024,18,12,6 weeks) from fitting result |
+| Figure 2 | RSE% distribution at different sample sizes (400, 100, 20) from fitting results |
+| Figure 3 | RSE% distribution at different observation durations (36,30,24,18,12,6 weeks) from fitting result |
+| Figure 4 | Evaluation dataset from model evaluation |
 | Figure 5 | Evaluation dataset from model evaluation |
-| Figure 6 | Evaluation dataset from model evaluation |
-| Figure 7 | Simulations using the corrected model with the combinations of K and dose specified in Table S2 of the manuscript |
+| Figure 6 | Simulations using the corrected model with the combinations of K and dose specified in Table S2 of the manuscript |
+| Figure 7 | Simulations using the corrected model with 14/7 at 1000 mg/m² or 7/7 at a fixed dose of 1500 mg |
 | Figure S2 | Local sensitivity analysis |
 | Figure S3 | IIV distribution at different sample sizes (400, 100, 20) from fitting results |
 | Figure S4 | IIV distribution at different observation durations (36,30,24,18,12,6 weeks) from fitting results |
