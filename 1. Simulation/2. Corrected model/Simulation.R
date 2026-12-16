@@ -59,10 +59,11 @@
 # ==============================================================================
 
 library(lotri)
-library(ggplot2)
 library(tidyr)     
 library(dplyr)     
 library(rxode2)
+library(nlmixr2)
+library(ggplot2)
 
 n_cores <- as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", unset = "1"))
 setRxThreads(max(1, n_cores - 1))
@@ -87,56 +88,42 @@ nStud = 1
 #===============================================================================
 # 3. Parameters
 #===============================================================================
-# Calculate CRCL
-CRCL_logmean <- 4.34
-CRCL_logsd   <- 0.349
-CRCL_min     <- 26.9
-CRCL_max     <- 218.5
+# Parameters from fitting results
+fit = readRDS(file = "FOCEI_400.RDS")
 
-set.seed(27)
-crcl_individual <- numeric(nSub)
-n_sampled <- 0
-while (n_sampled < nSub) {
-  crcl_candidate <- exp(rnorm(nSub, mean = CRCL_logmean, sd = CRCL_logsd))
-  valid    <- crcl_candidate[crcl_candidate >= CRCL_min & crcl_candidate <= CRCL_max]
-  n_needed <- nSub - n_sampled
-  n_take   <- min(length(valid), n_needed)
-  if (n_take > 0) {
-    crcl_individual[(n_sampled + 1):(n_sampled + n_take)] <- valid[1:n_take]
-    n_sampled <- n_sampled + n_take
-  }
-}
+fit_id <- as.numeric(unique(fit$ID))
+fit_id
 
-pars = c(TB0_0        = 4.14,
-         TB0_1        = 0.855,
-         TB0_2        = 1.47,
-         TB1_0        = 0.626,
-         TB1_1        = 7.24,
-         TB1_2        = 0.330,
-         TEmax_0      = 3.17,
-         TEmax_1      = 6.65,
-         TEmax_2      = 8.92,
-         TK           = 0.102/7,
-         TED50        = 12900)
-pars = log(pars)
+crcl_individual <- data.frame(
+  id   = fit_id,
+  CRCL = unique(fit$CRCL)  
+)
+crcl_individual
 
-omega <- lotri(eta.K + eta.logit ~ c(0.643,
-                                     0.806, 2.25))
+typical = fixef(fit)
+typical
+
+pars = typical
+pars
+pars["lK"] <- pars["lK"]   # change parameter value here
+pars
+
+omega <- fit$omega
 omega
 
 sigma <- lotri(add.sd ~ 0, prop.sd ~ 0)
 sigma
 
-
 #===============================================================================
 # 4. Step 1: Week 0 - Generate individual parameters using rxSolve with omega
 #===============================================================================
-set.seed(27)
+set.seed(123)
+
 # Week 0 event (bid for 7 days)
 et_week0 <- et(timeUnits="day") %>%
   et(amt = Dose*BSA, cmt = "Q", ii = 0.5, nbr.doses = 2) %>%
-  et(c(0))
-
+  et(c(0)) %>%
+  et(id = 1:max(fit_id))
 
 sim_week0 <- rxSolve(object = mod0,
                      params = pars,
@@ -144,19 +131,18 @@ sim_week0 <- rxSolve(object = mod0,
                      omega  = omega,    
                      sigma  = sigma,
                      nSub   = nSub,
-                     nStud  = nStud)
+                     nStud  = nStud,
+                     iCov   = crcl_individual)
 out_week0 <- data.frame(sim_week0)
 out_week0$time <- as.numeric(out_week0$time)
 
 # Extract parameters and KQ at end of Week 0
 individual_params <- out_week0 %>%
-  group_by(sim.id) %>%
+  group_by(id) %>%
   filter(time == 0) %>%
   ungroup() %>%
-  select(sim.id, B0_0, B1_0, Emax_0, B0_1, B1_1, Emax_1,
-         B0_2, B1_2, Emax_2, K, ED50, eta.logit)
-
-individual_params$CRCL        <- crcl_individual
+  select(id, B0_0, B1_0, Emax_0, B0_1, B1_1, Emax_1,
+         B0_2, B1_2, Emax_2, K, ED50, eta.logit, CRCL)
 individual_params$CRCL_median <- 75.5
 
 #===============================================================================
@@ -165,7 +151,7 @@ individual_params$CRCL_median <- 75.5
 simulate_patient_weekly <- function(ID, params_row, mod, ordinal) {
   
   params_vec <- c(
-    TK = log(params_row$K)
+    lK = log(params_row$K)
   )
   
   Q_current <- 0
@@ -213,10 +199,12 @@ simulate_patient_weekly <- function(ID, params_row, mod, ordinal) {
     if (permanently_stopped) {
       is_dosing_week <- FALSE
     } else {
-      cycle_week <- week %% 3
-      is_dosing_week <- (cycle_week %in% c(0, 1)) & (!stop_dosing)
+      # if the treatment strategy is 7on/7off, change 3 to 2
+      cycle_week <- week %% 3  
+      # if the treatment strategy is 7on/7off, change c(0, 1) to c(0)
+      is_dosing_week <- (cycle_week %in% c(0, 1)) & (!stop_dosing)  
     }
-
+    
     current_dose <- Dose * BSA * dose_reduction
     
     if (is_dosing_week) {
@@ -260,7 +248,7 @@ simulate_patient_weekly <- function(ID, params_row, mod, ordinal) {
                           params = params_row,
                           Q = Q_current,
                           current_score = current_score)
-
+    
     # Check dose and cessation
     if (!permanently_stopped) {
       if (ordinalSim$score == 2 && !stop_dosing) {
@@ -268,7 +256,7 @@ simulate_patient_weekly <- function(ID, params_row, mod, ordinal) {
         stop_dosing <- TRUE
         grade2_count <- grade2_count + 1
         stop_week <- week + 1
-
+        
         if (grade2_count >= 4) {
           permanently_stopped <- TRUE
           stop_dosing <- TRUE   
@@ -322,6 +310,7 @@ simulate_patient_weekly <- function(ID, params_row, mod, ordinal) {
     events = do.call(rbind, event_list)
   ))
 }
+
 #===============================================================================
 # 6. Run simulation
 #===============================================================================
@@ -356,7 +345,7 @@ with_progress({
       # Update progress bar and print a message for this task
       p(sprintf("Processing task %s", i))
       
-      params_i <- individual_params[individual_params$sim.id == i, ]
+      params_i <- individual_params[individual_params$id == i, ]
       result_i <- simulate_patient_weekly(
         ID         = i,
         params_row = params_i,
@@ -384,9 +373,10 @@ out <- out %>%
   relocate(week, .after = ID)
 
 out = out[order(out$ID,out$week),]
-write.csv(out, paste0("data_", nSub, ".csv"), row.names = FALSE)
+write.csv(out, "data_400.csv", row.names = FALSE)
 
 output_events = output_events%>%
   relocate(ID, .before = 1)
 write.csv(output_events, "Event_table.csv", row.names = FALSE)
+
 

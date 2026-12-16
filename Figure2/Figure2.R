@@ -1,144 +1,83 @@
 # ==============================================================================
 #
-# This script aims to assess the time profiles for probability of 
-# AEs under corrected model.
+# This script evaluates the relative standard error (RSE%) distribution 
+# at different sample size.
 # 
-# To assess the model correction, K is reduced to 25% of its nominal value 
-# to represent a slow metaboliser (Offer et al, 2014).
-#   Offer, et al (2014). Comparative functional analysis of dpyd variants of 
-#   potential clinical relevance to dihydropyrimidine dehydrogenase activity. 
-#   Cancer Res. 74, 2545-2554. DOI: 10.1158/0008-5472.can-13-2482.
+# Ten virtual studies, each containing 400 virtual patients,
+# are generated using "Simulation.R".
 #
-# Two scenarios are simulated using "Simulation.R" for 30 weeks. All other 
-# parameters were fixed at their nominal values.
-#     - A. K=0.102  /week, dose = 2500 mg BID. 
-#     - B. K=0.0255 /week, dose = 2500 mg BID. 
+# Sample sizes of 100 and 20 are obtained by randomly sampling 
+# patients from each simulated study using "Sampling.R".
+#
+# Model fitting is performed for all datasets using "Fit.R".
+#
+# In this script, RSEs of parameter estimates are extracted from 
+# each model fitting result.
+#   - The RSE of the fixed effect was evaluated at a 20% threshold 
+#   - RSEs across 10 replicates were plotted in boxplots
 #
 # R script:
-#     - Simulation.R: "1.Simulation/1.Corrected model" folder
+#     - Simulation.R: "1.Simulation/1.Hénin’s model" folder
+#     - Sampling.R  : "1.Simulation/1.Hénin’s model" folder
+#     - Fit.R       : "2.Fitting" folder
 #
 # ==============================================================================
 
+
 rm(list=ls())
-library(tidyr)
+library(tidyverse)
 library(ggplot2)
 library(dplyr)
-library(patchwork)
 
-#===============================================================================
-# 1. P v TIME   -   K = 0.102/week
-#===============================================================================
-obs_K         <- read.csv("K.csv",stringsAsFactors = F)
-obs_K$week    <- as.numeric(obs_K$week)
-obs_plot_K    <- obs_K[c("ID", "week", "score")]
 
-obs_plot_K    <- obs_plot_K %>%
-  group_by(week) %>%
-  summarise(
-    p0 = mean(score == 0),
-    p1 = mean(score == 1),
-    p2 = mean(score == 2),
-    .groups = "drop"
-  ) 
+dat <- read.csv("parameter_RSE_Q.csv", stringsAsFactors = FALSE)
 
-obs_sum_K     <- obs_plot_K %>%
-  pivot_longer(cols = c(p0,p1,p2),
-               names_to = "Grade",
-               values_to = "Prop") %>%
-  mutate(
-    Grade = recode(Grade, p0="Grade0", p1="Grade1", p2="Grade2"),
-    Grade = factor(Grade, levels = c("Grade2", "Grade1","Grade0"))
+dat_long <- dat %>%
+  select(-flag) %>%       
+  mutate(n = factor(n, levels = c(20, 100, 400))) %>%
+  pivot_longer(
+    cols = -n,
+    names_to = "parameter",
+    values_to = "value"
   )
 
-P_time_K      <- ggplot() +
-  geom_col(data = obs_sum_K,aes(x = week, y = Prop, fill = Grade),
-           position = "fill",width = 0.9,color = "white",
-           linewidth = 0.2,alpha = 0.95) +
-  scale_y_continuous(limits = c(0, 1)) +
-  labs(x = "Time (week)", y = "Probability") +
+RSE_sample <- ggplot(dat_long, aes(x = n, y = value)) +
+  geom_boxplot(aes(group = n), width = 0.5, outlier.shape = NA,
+               fill = "gray90", color = "grey40", alpha = 0.5) +
+  geom_jitter(width = 0.05, alpha = 0.6, size = 1.8, color = "black") +
+  geom_hline(yintercept = 20, linetype = "dashed", color = "gray40") +
+  annotate("text", x = Inf, y = 20, label = "20%", hjust = 1.1, vjust = -0.5, color = "gray40") +
+  facet_wrap(~ parameter) +
+  labs(x = "Sample size (n)", y = "RSE (%)") +
+  scale_y_log10(
+    limits = c(0.01, 60000),
+    breaks = c(0.01, 0.1, 1, 10, 100, 1000, 10000, 60000),
+    labels = c("0.01", "0.1", "1", "10", "100", "1000", "10000", "60000"),
+    minor_breaks = c(seq(1, 10, 1)*0.01, seq(1, 10, 1)*0.1, seq(1, 10, 1), 
+                     seq(1, 10, 1)*10, seq(1, 10, 1)*100, seq(1, 10, 1)*1000, 
+                     seq(1, 5, 1)*60000)
+  ) +
   theme_bw() +
   theme(
-    plot.tag = element_text(size = 20),
-    legend.position = "none",
-    axis.title = element_text(size = 18),
-    plot.title = element_text(size = 18, hjust = 0.5),
+    legend.position = "right",
+    axis.title = element_text(size = 20),
+    plot.title = element_text(size = 20, hjust = 0.5),
     legend.title = element_text(size = 18),
-    legend.text = element_text(size = 18),
-    axis.text.x = element_text(size = 18),
-    axis.text.y = element_text(size = 18),
+    legend.text = element_text(size = 20),
+    axis.text.x = element_text(size = 20),
+    axis.text.y = element_text(size = 20),
     panel.spacing = unit(0.4, "cm"),
-    plot.margin = margin(t = 10, r = 15, b = 10, l = 10, unit = "pt")
+    plot.margin = margin(t = 20, r = 30, b = 20, l = 20, unit = "pt"),
+    strip.text = element_text(size = 20)   
   )
-P_time_K
-
-
-#===============================================================================
-# 2. P v TIME (g/week)  -  K = 0.0255/week
-#===============================================================================
-obs_025K         <- read.csv("0.25K.csv",stringsAsFactors = F)
-obs_025K$week    <- as.numeric(obs_025K$week)
-obs_plot_025K     <- obs_025K[c("ID", "week", "score")]
-
-obs_plot_025K     <- obs_plot_025K %>%
-  group_by(week) %>%
-  summarise(
-    p0 = mean(score == 0),
-    p1 = mean(score == 1),
-    p2 = mean(score == 2),
-    .groups = "drop"
-  ) 
-
-obs_sum_025K      <- obs_plot_025K %>%
-  pivot_longer(cols = c(p0,p1,p2),
-               names_to = "Grade",
-               values_to = "Prop") %>%
-  mutate(
-    Grade = recode(Grade, p0="Grade0", p1="Grade1", p2="Grade2"),
-    Grade = factor(Grade, levels = c("Grade2", "Grade1","Grade0"))
-  )
-
-P_time_025K       <- ggplot() +
-  geom_col(data = obs_sum_025K,aes(x = week, y = Prop, fill = Grade),
-           position = "fill",width = 0.9,color = "white",
-           linewidth = 0.2,alpha = 0.95) +
-  scale_y_continuous(limits = c(0, 1)) +
-  labs(x = "Time (week)", y = "Probability") +
-  theme_bw() +
-  theme(
-    plot.tag = element_text(size = 20),
-    legend.position = "none",
-    axis.title = element_text(size = 18),
-    plot.title = element_text(size = 18, hjust = 0.5),
-    legend.title = element_text(size = 18),
-    legend.text = element_text(size = 18),
-    axis.text.x = element_text(size = 18),
-    axis.text.y = element_text(size = 18),
-    panel.spacing = unit(0.4, "cm"),
-    plot.margin = margin(t = 10, r = 15, b = 10, l = 10, unit = "pt")
-  )
-P_time_025K
-
-
-
-
-#===============================================================================
-# 5. Combine all 4 figures
-#===============================================================================
-
-combined_plot <- (
-    (P_time_K | P_time_025K)
-) +
-  plot_annotation(
-    tag_levels = "A"
-  )
-combined_plot
+RSE_sample
 
 ggsave(
   "Figure2.eps",
-  plot = combined_plot,
+  plot = RSE_sample,
   device = grDevices::cairo_ps,
   width = 16,
-  height = 6,
+  height = 12,
   onefile = FALSE,
   fallback_resolution = 300,
   bg = "white"
@@ -146,22 +85,17 @@ ggsave(
 
 ggsave(
   filename = "Figure2.tif",
-  plot = combined_plot,
+  plot = RSE_sample,
   device = "tiff",
   width = 16,
-  height = 6,
+  height = 12,
   units = "in",
   dpi = 300,
   compression = "lzw",
   bg = "white"
 )
 
-pdf(file = "Figure2.pdf", width = 16, height = 6)
-combined_plot
+
+pdf(file = "Figure2.pdf", width = 16, height = 12)
+RSE_sample
 dev.off()
-
-
-
-
-
-

@@ -1,146 +1,194 @@
 # ==============================================================================
 #
-# This script generates Transition rate estimation to evaluate the model's 
-# ability to predict grade transitions.
+# This script aims to explore the model application on 
+# DPYD variant-guided dose reduction. 
 # 
-# The model evaluation dataset ("output_all.csv") is generated using 
-# "Model_evaluation.R"
-#   - Transition rates: the fraction of that specific transition from
-#     all transitions 
-#   - Compare the observed transition rates with the 5th to 95th percentiles 
-#     of the simulated transitions.
+# Three DPD activity-dose combinations in Table S2 are simulated using 
+# "Simulation.R" for 30 weeks. All other parameters were fixed at their 
+# nominal values.
+#     - A. K=0.0077 /week, dose = 1875 mg BID. 
+#       Intermediate metaboliser (activity scoreb 1.5)
+#     - B. K=0.0055  /week, dose = 1250 mg BID. 
+#       Intermediate metaboliser (activity scoreb 1.0)
+#     - C. K=0.00275 /week, dose = 2500 mg BID. 
+#       Poor metaboliser (activity scoreb 0.5)
+#
+# The time profiles of the probability of grade 2 HFS are compared. 
 #
 # R script:
-#     - Model_evaluation.R : "3.Evaluation" folder
+#     - Simulation.R: "1.Simulation/1.Corrected model" folder
 #
 # ==============================================================================
 
+rm(list=ls())
+library(tidyr)
 library(ggplot2)
-library(tidyr)     
 library(dplyr)
+library(patchwork)
 
 #===============================================================================
-# Observation
-#==============================================================================
-dat = read.csv("data_400.csv")
-dat_trans = dat
-dat_trans$week = as.numeric(dat_trans$week)
-dat_trans_plot = dat_trans[c("ID", "week", "score")]
+# 1. P v TIME   -   K = 0.102*0.7/week 75% dose
+#===============================================================================
+obs_IM1.5         <- read.csv("IM1.5.csv",stringsAsFactors = F)
+obs_IM1.5$week    <- as.numeric(obs_IM1.5$week)
+obs_plot_IM1.5    <- obs_IM1.5[c("ID", "week", "score")]
 
-dat_trans_plot = dat_trans_plot %>%
-  arrange(ID, week) %>%
-  group_by(ID) %>%
-  mutate(
-    prev_score = lag(score),
-    scoreFactor = ifelse(
-      is.na(prev_score),
-      NA_character_,
-      paste0("TR", prev_score, score)  
-    )
-  ) %>%
-  ungroup() %>%
-  dplyr::select(-prev_score)   
-
-#Summary transition number
-all_TR = paste0("TR", rep(0:2, each=3), 0:2)
-# Total number of individuals
-n_people_dat <- length(unique(dat_trans_plot$ID))
-# Total weeks
-n_weeks_dat <- length(unique(dat_trans_plot$week)) - 1
-
-# Probability of certain transition pair
-dat_TR_counts = dat_trans_plot %>%
-  filter(!is.na(scoreFactor)) %>%
-  mutate(scoreFactor = factor(scoreFactor, levels = all_TR)) %>%
-  count(scoreFactor) %>%
-  tidyr::complete(scoreFactor, fill = list(n = 0)) %>%
-  mutate(prob = n / n_weeks_dat / n_people_dat) 
-
-
-# ==========================================
-# Simulation
-# ==========================================
-Sim = read.csv("output_all.csv", stringsAsFactors = F)
-out_trans = Sim
-out_trans$week = as.numeric(out_trans$week)
-trans_plot = out_trans[c("sim.id", "ID", "week", "score")]
-
-trans_plot = trans_plot %>%
-  arrange(ID, sim.id, week) %>%
-  group_by(ID, sim.id) %>%
-  mutate(
-    prev_score = lag(score),
-    scoreFactor = ifelse(
-      is.na(prev_score),
-      NA_character_,
-      paste0("TR", prev_score, score)  
-    )
-  ) %>%
-  ungroup() %>%
-  dplyr::select(-prev_score)   
-
-# Total number of individuals
-n_people <- length(unique(trans_plot$ID))
-# Total weeks
-n_weeks <- length(unique(trans_plot$week)) - 1
-
-TR_counts = trans_plot %>%
-  filter(!is.na(scoreFactor)) %>%
-  mutate(scoreFactor = factor(scoreFactor, levels = all_TR)) %>%
-  count(sim.id, scoreFactor) %>%
-  tidyr::complete(sim.id, scoreFactor, fill = list(n = 0))%>%
-  mutate(prob = n / n_weeks / n_people)  #number of transition/individual/week
-
-
-TR_prob_quan = TR_counts %>%        
-  group_by(scoreFactor) %>%
+obs_plot_IM1.5    <- obs_plot_IM1.5 %>%
+  group_by(week) %>%
   summarise(
-    Q5  = quantile(prob, 0.05),
-    Q95 = quantile(prob, 0.95),
+    p0 = mean(score == 0),
+    p1 = mean(score == 1),
+    p2 = mean(score == 2),
     .groups = "drop"
+  ) 
+
+obs_sum_IM1.5     <- obs_plot_IM1.5 %>%
+  pivot_longer(cols = c(p0,p1,p2),
+               names_to = "Grade",
+               values_to = "Prop") %>%
+  mutate(
+    Grade = recode(Grade, p0="Grade0", p1="Grade1", p2="Grade2"),
+    Grade = factor(Grade, levels = c("Grade2", "Grade1","Grade0"))
   )
 
-
-Transition <- ggplot(TR_counts, aes(x = prob)) +
-  geom_histogram(bins = 30, color = "black", fill = "grey80") +
-  geom_vline(data = TR_prob_quan, aes(xintercept = Q5),
-             linetype = 2, linewidth = 0.6) +
-  geom_vline(data = TR_prob_quan, aes(xintercept = Q95),
-             linetype = 2, linewidth = 0.6) +
-  geom_vline(data = dat_TR_counts, aes(xintercept = prob),
-             linetype = 1, linewidth = 0.8) +
-  facet_wrap(~ scoreFactor, scales = "free") +
-  scale_x_continuous(
-    expand = expansion(mult = c(0.05, 0.1))
-  ) +
-  scale_y_continuous(
-    expand = expansion(mult = c(0, 0.1))
-  ) +
-  labs(
-    x = "Fraction of transition",
-    y = "Number of simulated datasets"
-  ) +
+P_time_IM1.5      <- ggplot() +
+  geom_col(data = obs_sum_IM1.5,aes(x = week, y = Prop, fill = Grade),
+           position = "fill",width = 0.9,color = "white",
+           linewidth = 0.2,alpha = 0.95) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = "Time (week)", y = "Probability") +
   theme_bw() +
   theme(
-    legend.position = "top",
+    plot.tag = element_text(size = 24),
+    legend.position = "none",
     axis.title = element_text(size = 24),
-    plot.title = element_text(size = 20, hjust = 0.5),
-    legend.title = element_text(size = 20),
-    legend.text = element_text(size = 20),
-    axis.text.x = element_text(size = 18),
-    axis.text.y = element_text(size = 18),
+    plot.title = element_text(size = 24, hjust = 0.5),
+    legend.title = element_text(size = 24),
+    legend.text = element_text(size = 24),
+    axis.text.x = element_text(size = 24),
+    axis.text.y = element_text(size = 24),
     panel.spacing = unit(0.4, "cm"),
-    plot.margin = margin(t = 20, r = 30, b = 20, l = 20, unit = "pt"),
-    strip.text = element_text(size = 20)
+    plot.margin = margin(t = 10, r = 15, b = 10, l = 10, unit = "pt")
   )
-Transition
+P_time_IM1.5
+
+
+#===============================================================================
+# 2. P v TIME (g/week)  -  K = 0.102*0.5/week  50% dose
+#===============================================================================
+obs_IM1         <- read.csv("IM1.csv",stringsAsFactors = F)
+obs_IM1$week    <- as.numeric(obs_IM1$week)
+obs_plot_IM1     <- obs_IM1[c("ID", "week", "score")]
+
+obs_plot_IM1     <- obs_plot_IM1 %>%
+  group_by(week) %>%
+  summarise(
+    p0 = mean(score == 0),
+    p1 = mean(score == 1),
+    p2 = mean(score == 2),
+    .groups = "drop"
+  ) 
+
+obs_sum_IM1      <- obs_plot_IM1 %>%
+  pivot_longer(cols = c(p0,p1,p2),
+               names_to = "Grade",
+               values_to = "Prop") %>%
+  mutate(
+    Grade = recode(Grade, p0="Grade0", p1="Grade1", p2="Grade2"),
+    Grade = factor(Grade, levels = c("Grade2", "Grade1","Grade0"))
+  )
+
+P_time_IM1       <- ggplot() +
+  geom_col(data = obs_sum_IM1,aes(x = week, y = Prop, fill = Grade),
+           position = "fill",width = 0.9,color = "white",
+           linewidth = 0.2,alpha = 0.95) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = "Time (week)", y = "Probability") +
+  theme_bw() +
+  theme(
+    plot.tag = element_text(size = 24),
+    legend.position = "none",
+    axis.title = element_text(size = 24),
+    plot.title = element_text(size = 24, hjust = 0.5),
+    legend.title = element_text(size = 24),
+    legend.text = element_text(size = 24),
+    axis.text.x = element_text(size = 24),
+    axis.text.y = element_text(size = 24),
+    panel.spacing = unit(0.4, "cm"),
+    plot.margin = margin(t = 10, r = 15, b = 10, l = 10, unit = "pt")
+  )
+P_time_IM1
+
+
+
+#===============================================================================
+# 3. P v TIME (g/week)  -  K = 0.102*0.25/week   normal dose
+#===============================================================================
+obs_poor         <- read.csv("Poor.csv",stringsAsFactors = F)
+obs_poor$week    <- as.numeric(obs_poor$week)
+obs_plot_poor     <- obs_poor[c("ID", "week", "score")]
+
+obs_plot_poor     <- obs_plot_poor %>%
+  group_by(week) %>%
+  summarise(
+    p0 = mean(score == 0),
+    p1 = mean(score == 1),
+    p2 = mean(score == 2),
+    .groups = "drop"
+  ) 
+
+obs_sum_poor      <- obs_plot_poor %>%
+  pivot_longer(cols = c(p0,p1,p2),
+               names_to = "Grade",
+               values_to = "Prop") %>%
+  mutate(
+    Grade = recode(Grade, p0="Grade0", p1="Grade1", p2="Grade2"),
+    Grade = factor(Grade, levels = c("Grade2", "Grade1","Grade0"))
+  )
+
+P_time_poor       <- ggplot() +
+  geom_col(data = obs_sum_poor,aes(x = week, y = Prop, fill = Grade),
+           position = "fill",width = 0.9,color = "white",
+           linewidth = 0.2,alpha = 0.95) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = "Time (week)", y = "Probability") +
+  theme_bw() +
+  theme(
+    plot.tag = element_text(size = 24),
+    legend.position = "none",
+    axis.title = element_text(size = 24),
+    plot.title = element_text(size = 24, hjust = 0.5),
+    legend.title = element_text(size = 24),
+    legend.text = element_text(size = 24),
+    axis.text.x = element_text(size = 24),
+    axis.text.y = element_text(size = 24),
+    panel.spacing = unit(0.4, "cm"),
+    plot.margin = margin(t = 10, r = 15, b = 10, l = 10, unit = "pt")
+  )
+P_time_poor
+
+
+#===============================================================================
+# 5. Combine all 3 figures
+#===============================================================================
+
+combined_plot <- wrap_plots(
+  P_time_IM1.5,
+  P_time_IM1,
+  P_time_poor,
+  ncol = 3,
+  widths = c(1, 1, 1),
+  heights = c(1)
+) +
+  plot_annotation(tag_levels = "A")
+combined_plot
 
 ggsave(
   "Figure6.eps",
-  plot = Transition,
+  plot = combined_plot,
   device = grDevices::cairo_ps,
-  width = 16,
-  height = 12,
+  width = 24,
+  height = 6,
   onefile = FALSE,
   fallback_resolution = 300,
   bg = "white"
@@ -148,17 +196,22 @@ ggsave(
 
 ggsave(
   filename = "Figure6.tif",
-  plot = Transition,
+  plot = combined_plot,
   device = "tiff",
-  width = 16,
-  height = 12,
+  width = 24,
+  height = 6,
   units = "in",
   dpi = 300,
   compression = "lzw",
   bg = "white"
 )
 
-pdf(file = "Figure6.pdf", width = 16, height = 12)
-Transition
+pdf(file = "Figure6.pdf", width = 24, height = 6)
+combined_plot
 dev.off()
+
+
+
+
+
 

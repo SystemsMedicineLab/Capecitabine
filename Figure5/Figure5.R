@@ -1,13 +1,14 @@
 # ==============================================================================
 #
-# This script generates visual predictive check (VPC) to qualify 
-# the corrected model.
+# This script generates Transition rate estimation to evaluate the model's 
+# ability to predict grade transitions.
 # 
 # The model evaluation dataset ("output_all.csv") is generated using 
 # "Model_evaluation.R"
-#   - The fraction of patients for each HFS grade was calculated weekly 
-#   - Compare the observed fractions with the 90% prediction intervals (PIs) 
-#     of the simulated fractions.
+#   - Transition rates: the fraction of that specific transition from
+#     all transitions 
+#   - Compare the observed transition rates with the 5th to 95th percentiles 
+#     of the simulated transitions.
 #
 # R script:
 #     - Model_evaluation.R : "3.Evaluation" folder
@@ -16,32 +17,44 @@
 
 library(ggplot2)
 library(tidyr)     
-library(dplyr)   
+library(dplyr)
 
-# ==========================================
+#===============================================================================
 # Observation
-# ==========================================
-obs                   <- read.csv("data_400.csv", stringsAsFactors = FALSE)
-obs_plot              <- obs[c("ID", "week", "score")]
-colnames(obs_plot)[2] <- "time"
+#==============================================================================
+dat = read.csv("data_400.csv")
+dat_trans = dat
+dat_trans$week = as.numeric(dat_trans$week)
+dat_trans_plot = dat_trans[c("ID", "week", "score")]
 
-obs_plot <- obs_plot %>%
-  group_by(time) %>%
-  summarise(
-    p0 = mean(score == 0),
-    p1 = mean(score == 1),
-    p2 = mean(score == 2),
-    .groups = "drop"
-  ) 
-
-obs_sum <- obs_plot %>%
-  pivot_longer(cols = c(p0,p1,p2),
-               names_to = "Grade",
-               values_to = "Prop") %>%
+dat_trans_plot = dat_trans_plot %>%
+  arrange(ID, week) %>%
+  group_by(ID) %>%
   mutate(
-    Grade = recode(Grade, p0="Grade0", p1="Grade1", p2="Grade2"),
-    Grade = factor(Grade, levels = c("Grade2", "Grade1","Grade0"))
-  )
+    prev_score = lag(score),
+    scoreFactor = ifelse(
+      is.na(prev_score),
+      NA_character_,
+      paste0("TR", prev_score, score)  
+    )
+  ) %>%
+  ungroup() %>%
+  dplyr::select(-prev_score)   
+
+#Summary transition number
+all_TR = paste0("TR", rep(0:2, each=3), 0:2)
+# Total number of individuals
+n_people_dat <- length(unique(dat_trans_plot$ID))
+# Total weeks
+n_weeks_dat <- length(unique(dat_trans_plot$week)) - 1
+
+# Probability of certain transition pair
+dat_TR_counts = dat_trans_plot %>%
+  filter(!is.na(scoreFactor)) %>%
+  mutate(scoreFactor = factor(scoreFactor, levels = all_TR)) %>%
+  count(scoreFactor) %>%
+  tidyr::complete(scoreFactor, fill = list(n = 0)) %>%
+  mutate(prob = n / n_weeks_dat / n_people_dat) 
 
 
 # ==========================================
@@ -50,76 +63,84 @@ obs_sum <- obs_plot %>%
 Sim = read.csv("output_all.csv", stringsAsFactors = F)
 out_trans = Sim
 out_trans$week = as.numeric(out_trans$week)
-simVPC_plot = out_trans[c("sim.id", "ID", "week", "score")]
-colnames(simVPC_plot)[2:4] <- c('id', 'time', 'simSCORE')
+trans_plot = out_trans[c("sim.id", "ID", "week", "score")]
 
-simVPC_plot      <- simVPC_plot %>%
-  group_by(sim.id, time) %>%
-  summarise(
-    p0 = mean(simSCORE == 0),
-    p01 = mean(simSCORE <= 1),
-    .groups = "drop"
-  ) 
-
-simVPC_sum  <- simVPC_plot[, c('sim.id', 'time', 'p0', 'p01')]
-simVPC_quan <- simVPC_sum %>%
-  group_by(time) %>%
-  summarise(
-    p0_lo  = quantile(p0,  0.05, na.rm = TRUE),
-    p0_hi  = quantile(p0,  0.95, na.rm = TRUE),
-    p01_lo = quantile(p01, 0.05, na.rm = TRUE),
-    p01_hi = quantile(p01, 0.95, na.rm = TRUE),
-    .groups = "drop"
+trans_plot = trans_plot %>%
+  arrange(ID, sim.id, week) %>%
+  group_by(ID, sim.id) %>%
+  mutate(
+    prev_score = lag(score),
+    scoreFactor = ifelse(
+      is.na(prev_score),
+      NA_character_,
+      paste0("TR", prev_score, score)  
+    )
   ) %>%
-  arrange(time)
+  ungroup() %>%
+  dplyr::select(-prev_score)   
+
+# Total number of individuals
+n_people <- length(unique(trans_plot$ID))
+# Total weeks
+n_weeks <- length(unique(trans_plot$week)) - 1
+
+TR_counts = trans_plot %>%
+  filter(!is.na(scoreFactor)) %>%
+  mutate(scoreFactor = factor(scoreFactor, levels = all_TR)) %>%
+  count(sim.id, scoreFactor) %>%
+  tidyr::complete(sim.id, scoreFactor, fill = list(n = 0))%>%
+  mutate(prob = n / n_weeks / n_people)  #number of transition/individual/week
 
 
-VPC_plot <- ggplot() +
-  geom_col(
-    data = obs_sum,
-    aes(x = time, y = Prop, fill = Grade),
-    position = "fill",
-    width = 0.9,
-    color = "white",
-    linewidth = 0.2,
-    alpha = 0.95
+TR_prob_quan = TR_counts %>%        
+  group_by(scoreFactor) %>%
+  summarise(
+    Q5  = quantile(prob, 0.05),
+    Q95 = quantile(prob, 0.95),
+    .groups = "drop"
+  )
+
+
+Transition <- ggplot(TR_counts, aes(x = prob)) +
+  geom_histogram(bins = 30, color = "black", fill = "grey80") +
+  geom_vline(data = TR_prob_quan, aes(xintercept = Q5),
+             linetype = 2, linewidth = 0.6) +
+  geom_vline(data = TR_prob_quan, aes(xintercept = Q95),
+             linetype = 2, linewidth = 0.6) +
+  geom_vline(data = dat_TR_counts, aes(xintercept = prob),
+             linetype = 1, linewidth = 0.8) +
+  facet_wrap(~ scoreFactor, scales = "free") +
+  scale_x_continuous(
+    expand = expansion(mult = c(0.05, 0.1))
   ) +
-  geom_ribbon(
-    data = simVPC_quan,
-    aes(x = time, ymin = p01_lo, ymax = p01_hi),
-    fill = "grey20",
-    alpha = 0.20
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.1))
   ) +
-  geom_ribbon(
-    data = simVPC_quan,
-    aes(x = time, ymin = p0_lo, ymax = p0_hi),
-    fill = "steelblue4",
-    alpha = 0.18
+  labs(
+    x = "Fraction of transition",
+    y = "Number of simulated datasets"
   ) +
-  geom_line(data = simVPC_quan, aes(x = time, y = p01_lo), linetype = 2) +
-  geom_line(data = simVPC_quan, aes(x = time, y = p01_hi), linetype = 2) +
-  geom_line(data = simVPC_quan, aes(x = time, y = p0_lo),  linetype = 2) +
-  geom_line(data = simVPC_quan, aes(x = time, y = p0_hi),  linetype = 2) +
-  scale_y_continuous(limits = c(0, 1)) +
-  labs(x = "Time (week)", y = "Probability") +
   theme_bw() +
   theme(
-    legend.position          = "none",
-    axis.title               = element_text(size = 20),
-    plot.title               = element_text(size = 20, hjust = 0.5),
-    legend.title             = element_text(size = 20),
-    legend.text              = element_text(size = 20),
-    axis.text.x              = element_text(size = 20),
-    axis.text.y              = element_text(size = 20)
+    legend.position = "top",
+    axis.title = element_text(size = 24),
+    plot.title = element_text(size = 20, hjust = 0.5),
+    legend.title = element_text(size = 20),
+    legend.text = element_text(size = 20),
+    axis.text.x = element_text(size = 18),
+    axis.text.y = element_text(size = 18),
+    panel.spacing = unit(0.4, "cm"),
+    plot.margin = margin(t = 20, r = 30, b = 20, l = 20, unit = "pt"),
+    strip.text = element_text(size = 20)
   )
-VPC_plot
+Transition
 
 ggsave(
   "Figure5.eps",
-  plot = VPC_plot,
+  plot = Transition,
   device = grDevices::cairo_ps,
-  width = 8,
-  height = 6,
+  width = 16,
+  height = 12,
   onefile = FALSE,
   fallback_resolution = 300,
   bg = "white"
@@ -127,18 +148,17 @@ ggsave(
 
 ggsave(
   filename = "Figure5.tif",
-  plot = VPC_plot,
+  plot = Transition,
   device = "tiff",
-  width = 8,
-  height = 6,
+  width = 16,
+  height = 12,
   units = "in",
   dpi = 300,
   compression = "lzw",
   bg = "white"
 )
 
-
-pdf(file = "Figure5.pdf", width = 8, height = 6)
-VPC_plot
+pdf(file = "Figure5.pdf", width = 16, height = 12)
+Transition
 dev.off()
 
