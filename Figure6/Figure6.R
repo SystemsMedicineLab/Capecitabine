@@ -10,7 +10,7 @@
 #       Intermediate metaboliser (activity scoreb 1.5)
 #     - B. K=0.0055  /week, dose = 1250 mg BID. 
 #       Intermediate metaboliser (activity scoreb 1.0)
-#     - C. K=0.00275 /week, dose = 2500 mg BID. 
+#     - C. K=0.00275 /week, dose = 625 mg BID. 
 #       Poor metaboliser (activity scoreb 0.5)
 #
 # The time profiles of the probability of grade 2 HFS are compared. 
@@ -122,7 +122,7 @@ P_time_IM1
 
 
 #===============================================================================
-# 3. P v TIME (g/week)  -  K = 0.102*0.25/week   normal dose
+# 3. P v TIME (g/week)  -  K = 0.102*0.25/week   25% dose
 #===============================================================================
 obs_poor         <- read.csv("Poor.csv",stringsAsFactors = F)
 obs_poor$week    <- as.numeric(obs_poor$week)

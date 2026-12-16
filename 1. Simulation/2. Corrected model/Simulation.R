@@ -27,34 +27,24 @@
 #   -        Forth grade 2: discontinuation
 #
 # Typical parameter values: 
-#   - Obtained from Hénin et al (2009)
+#   - Obtained from fitted results (400 patients over 30 weeks)
 #   - Adjust parameter values for different scenario settings
-#       - A. Ordinal model correction: K=0.102 v 0.0255 /week
-#       - B. DPYD-guided dose reduction: 
+#       - A. DPYD-guided dose reduction: 
 #            (1) K=0.102  /week, 2500 mg BID
 #            (2) K=0.0714 /week, 1875 mg BID
 #            (3) K=0.051  /week, 1250 mg BID
-#            (4) K=0.0255 /week, 2500 mg BID
+#            (4) K=0.0255 /week, 2500 mg BID 
+#       - B. different treatment strategies: 
+#            (1) 14-day on 7-day off, 1,000 mg/m^2 BID
+#            (2) 7-day on 7-day off, a fixed dose of 1,500 mg
 #
 # Inter-individual variability (η_K and η_logit): 
-#   - Obtained from Hénin et al (2009). 
+#   - Obtained from fitted results (400 patients over 30 weeks). 
 #   - Random effects are sampled without considering 
 #     uncertainty in fixed effects
 #
-# Creatinine clearance (mL/min) was sampled from a log-normal distribution 
-# from Paule et al (2012) using the same clinical trial
-#   - mean(log(CRCL)) = 4.34, SD(log(CRCL)) = 0.349, range [26.9, 218.5]
-#   - Paule et al (2012) Dose adaptation of capecitabine based on individual 
-#     prediction of limiting toxicity grade: Evaluation by clinical trial 
-#     simulation. Cancer Chemother. Pharmacol. 69, 447-455.
-#     doi:10.1007/s00280-011-1714-9
-#
-# After simulating all nSub individuals, we can get two datasets
-#   - Time profile of Q and probability: "data_nSub.csv"
-#   - Event table: "Event_table.csv"
-#
-# Ten replicate studies generated using 10 different random seeds:
-#   seed = 27,38,42,55,63,79,86,99,123,456
+# Creatinine clearance (mL/min)
+#   - Use the same creatinine clearance as in the training data
 #
 # ==============================================================================
 
