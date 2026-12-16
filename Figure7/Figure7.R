@@ -232,7 +232,7 @@ combined_plot <- (
 combined_plot
 
 ggsave(
-  "FigureS5.eps",
+  "Figure7.eps",
   plot = combined_plot,
   device = grDevices::cairo_ps,
   width = 16,
@@ -243,7 +243,7 @@ ggsave(
 )
 
 ggsave(
-  filename = "FigureS5.tif",
+  filename = "Figure7.tif",
   plot = combined_plot,
   device = "tiff",
   width = 16,
@@ -254,7 +254,7 @@ ggsave(
   bg = "white"
 )
 
-pdf(file = "FigureS5.pdf", width = 16, height = 12)
+pdf(file = "Figure7.pdf", width = 16, height = 12)
 combined_plot
 dev.off()
 
